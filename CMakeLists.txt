@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(manifold LANGUAGES C CXX)
+project(manifold LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -10,41 +10,71 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|AppleClang|GNU")
     add_compile_options(-Wall -Wextra -Wpedantic -O3 -fPIC)
 endif()
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
 include_directories(
     include
     runtime
     c_fastpath
+    src
 )
 
-# Core library source files (compiled via eC bridge)
-file(GLOB_RECURSE C_FASTPATH_SRCS "c_fastpath/*.c")
-file(GLOB_RECURSE RUNTIME_SRCS "runtime/*.c")
+# The protocol stack is written in eC and lowered to C by tools/ectrans.py,
+# exactly like the Makefile does. ectrans resolves paths relative to the
+# repository root, so it always runs from there.
+set(ECTRANS ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ectrans.py)
+set(GEN_DIR ${CMAKE_BINARY_DIR}/generated)
+file(MAKE_DIRECTORY ${GEN_DIR})
+file(GLOB_RECURSE EC_SRCS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/src/*.ec"
+    "${CMAKE_SOURCE_DIR}/tests/*.ec"
+    "${CMAKE_SOURCE_DIR}/include/*.eh"
+)
+
+function(ectrans_generate output)
+    add_custom_command(
+        OUTPUT ${GEN_DIR}/${output}
+        COMMAND ${ECTRANS} ${ARGN} -o ${GEN_DIR}/${output}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        DEPENDS ${EC_SRCS} ${CMAKE_SOURCE_DIR}/tools/ectrans.py
+        COMMENT "ectrans ${output}"
+        VERBATIM
+    )
+endfunction()
+
+ectrans_generate(manifold_core.c --bundle-src)
+ectrans_generate(main.c -i src/main.ec)
+ectrans_generate(DiagTerminal.c -i src/app/DiagTerminal.ec)
+ectrans_generate(test_runner.c --bundle-tests)
+ectrans_generate(bench_runner.c -i tests/bench_runner.ec)
+
+file(GLOB_RECURSE C_FASTPATH_SRCS CONFIGURE_DEPENDS "c_fastpath/*.c")
+file(GLOB_RECURSE RUNTIME_SRCS CONFIGURE_DEPENDS "runtime/*.c")
 
 add_library(manifold_core STATIC
+    ${GEN_DIR}/manifold_core.c
     ${C_FASTPATH_SRCS}
     ${RUNTIME_SRCS}
 )
 
-# Central Gateway executable
-add_executable(manifold_app
-    src/main.c
-)
-target_link_libraries(manifold_app PRIVATE manifold_core)
-set_target_properties(manifold_app PROPERTIES OUTPUT_NAME manifold RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+# llround and friends live in libm on glibc.
+find_library(MATH_LIBRARY m)
+if(MATH_LIBRARY)
+    target_link_libraries(manifold_core PUBLIC ${MATH_LIBRARY})
+endif()
 
-# Interactive Terminal executable
-add_executable(manifold_terminal
-    src/app/DiagTerminal.c
-)
-target_link_libraries(manifold_terminal PRIVATE manifold_core)
-set_target_properties(manifold_terminal PROPERTIES OUTPUT_NAME manifold_terminal RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+function(manifold_executable target output_name generated)
+    add_executable(${target} ${GEN_DIR}/${generated})
+    target_link_libraries(${target} PRIVATE manifold_core)
+    set_target_properties(${target} PROPERTIES
+        OUTPUT_NAME ${output_name}
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endfunction()
 
-# Test suite executable
-add_executable(manifold_test
-    tests/test_runner.c
-)
-target_link_libraries(manifold_test PRIVATE manifold_core)
-set_target_properties(manifold_test PROPERTIES OUTPUT_NAME manifold_test RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+manifold_executable(manifold_app manifold main.c)
+manifold_executable(manifold_terminal manifold_terminal DiagTerminal.c)
+manifold_executable(manifold_test manifold_test test_runner.c)
+manifold_executable(manifold_bench manifold_bench bench_runner.c)
 
 # Enable CTest
 enable_testing()
