@@ -151,11 +151,19 @@ A standard C toolchain (`clang` or `gcc`), GNU `make` or `cmake`, and `python3`.
 # Build all project targets (daemon, terminal, test suite, benchmark)
 make all
 
-# Run complete 39-test verification suite (all passing)
+# Run the complete verification suite
 make test
 
 # Run high-throughput performance benchmark harness
 make bench
+```
+
+The same targets build with CMake, which runs the eC translator as part of the build:
+
+```bash
+cmake -S . -B build
+cmake --build build -j
+ctest --test-dir build
 ```
 
 ### Interactive Diagnostic Terminal
