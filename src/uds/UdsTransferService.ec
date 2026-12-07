@@ -48,7 +48,17 @@ uint32_t uds_handle_request_download(UdsServer* server, const uint8_t* req, uint
    uint8_t addrBytes = addrLenFormat & 0x0F;
    uint8_t lenBytes = (addrLenFormat >> 4) & 0x0F;
 
-   if(reqLen < 3 + addrBytes + lenBytes)
+   // ISO 14229-1: each nibble gives 1..4 bytes here (the address and size are
+   // uint32_t). Zero or wider fields cannot be represented, so reject them
+   // before parsing instead of silently truncating the address.
+   if(addrBytes == 0 || addrBytes > 4 || lenBytes == 0 || lenBytes > 4)
+   {
+      return uds_build_negative_response(UDS_SID_REQUEST_DOWNLOAD,
+                                         NRC_REQUEST_OUT_OF_RANGE,
+                                         resp, maxRespLen);
+   }
+
+   if(reqLen < 3u + addrBytes + lenBytes)
    {
       return uds_build_negative_response(UDS_SID_REQUEST_DOWNLOAD,
                                          NRC_INCORRECT_MESSAGE_LENGTH_OR_FORMAT,
@@ -67,7 +77,9 @@ uint32_t uds_handle_request_download(UdsServer* server, const uint8_t* req, uint
       memSize = (memSize << 8) | req[3 + addrBytes + i];
    }
 
-   if(memSize == 0 || memSize > SIMULATED_FLASH_SIZE || memAddress + memSize > SIMULATED_FLASH_SIZE)
+   // Compare without adding first: memAddress + memSize can wrap past 2^32 and
+   // land back inside the buffer, which would let TransferData write out of bounds.
+   if(memSize == 0 || memAddress >= SIMULATED_FLASH_SIZE || memSize > SIMULATED_FLASH_SIZE - memAddress)
    {
       return uds_build_negative_response(UDS_SID_REQUEST_DOWNLOAD,
                                          NRC_REQUEST_OUT_OF_RANGE,

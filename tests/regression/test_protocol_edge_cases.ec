@@ -25,6 +25,7 @@ bool test_doip_socket_flood_and_nack(void);
 bool test_xcp_boundary_violations(void);
 bool test_secoc_freshness_rollover(void);
 bool test_dtc_and_did_catalogs(void);
+bool test_uds_request_download_address_bounds(void);
 
 bool test_can_fd_stuff_bit_edge_cases(void)
 {
@@ -249,6 +250,46 @@ bool test_dtc_and_did_catalogs(void)
 
    // Non-existent DID lookup
    assert(uds_did_catalog_lookup(0x1234) == NULL);
+
+   return true;
+}
+
+uint32_t uds_handle_request_download(UdsServer* server, const uint8_t* req, uint32_t reqLen, uint8_t* resp, uint32_t maxRespLen);
+
+bool test_uds_request_download_address_bounds(void)
+{
+   UdsServer server;
+   uds_server_init(&server);
+   server.currentSession = DIAG_SESSION_PROGRAMMING;
+   server.security.currentLevel = 1;
+
+   uint8_t resp[16];
+
+   // 1. A valid 4-byte address / 4-byte length window inside flash is accepted.
+   uint8_t ok[11] = { UDS_SID_REQUEST_DOWNLOAD, 0x00, 0x44, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00 };
+   assert(uds_handle_request_download(&server, ok, sizeof(ok), resp, sizeof(resp)) == 4);
+   assert(resp[0] == 0x74);
+
+   // 2. Address + size wrapping past 2^32 must not pass the bounds check
+   //    (0xFFFFFFF0 + 0x20 wraps to 0x10).
+   uds_server_init(&server);
+   server.currentSession = DIAG_SESSION_PROGRAMMING;
+   server.security.currentLevel = 1;
+   uint8_t wrap[8] = { UDS_SID_REQUEST_DOWNLOAD, 0x00, 0x14, 0xFF, 0xFF, 0xFF, 0xF0, 0x20 };
+   assert(uds_handle_request_download(&server, wrap, sizeof(wrap), resp, sizeof(resp)) == 3);
+   assert(resp[0] == 0x7F && resp[2] == NRC_REQUEST_OUT_OF_RANGE);
+   assert(!server.transferActive);
+
+   // 3. More than 4 address bytes cannot be represented and must be rejected.
+   uint8_t wide[9] = { UDS_SID_REQUEST_DOWNLOAD, 0x00, 0x15, 0x01, 0x00, 0x00, 0x00, 0x00, 0x10 };
+   assert(uds_handle_request_download(&server, wide, sizeof(wide), resp, sizeof(resp)) == 3);
+   assert(resp[0] == 0x7F && resp[2] == NRC_REQUEST_OUT_OF_RANGE);
+
+   // 4. Zero address or length bytes is an invalid addressAndLengthFormatIdentifier.
+   uint8_t noAddr[6] = { UDS_SID_REQUEST_DOWNLOAD, 0x00, 0x10, 0x10, 0x00, 0x00 };
+   assert(uds_handle_request_download(&server, noAddr, sizeof(noAddr), resp, sizeof(resp)) == 3);
+   assert(resp[0] == 0x7F && resp[2] == NRC_REQUEST_OUT_OF_RANGE);
+   assert(!server.transferActive);
 
    return true;
 }
