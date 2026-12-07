@@ -4,6 +4,8 @@
 CC ?= clang
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O3 -fPIC
 INCLUDES = -Iinclude -Iruntime -Ic_fastpath -Isrc
+# libm: the generated core calls llround and friends; glibc keeps them out of libc.
+LDLIBS ?= -lm
 
 # Output directories
 BIN_DIR = bin
@@ -44,19 +46,19 @@ $(OBJ_DIR)/runtime/%.o: runtime/%.c
 
 # Build Main Gateway Daemon
 $(TARGET_APP): dirs $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(OBJ_DIR)/src/manifold_core.o $(OBJ_DIR)/src/main.o
-	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/src/main.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/src/main.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(LDLIBS) -o $@
 
 # Build Diagnostic Terminal
 $(TARGET_TERMINAL): dirs $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(OBJ_DIR)/src/manifold_core.o $(OBJ_DIR)/src/DiagTerminal.o
-	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/src/DiagTerminal.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/src/DiagTerminal.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(LDLIBS) -o $@
 
 # Build Test Runner
 $(TARGET_TEST): dirs $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(OBJ_DIR)/src/manifold_core.o $(OBJ_DIR)/tests/test_runner.o
-	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/tests/test_runner.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/tests/test_runner.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(LDLIBS) -o $@
 
 # Build Benchmark Harness
 $(TARGET_BENCH): dirs $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(OBJ_DIR)/src/manifold_core.o $(OBJ_DIR)/tests/bench_runner.o
-	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/tests/bench_runner.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) $(OBJ_DIR)/tests/bench_runner.o $(OBJ_DIR)/src/manifold_core.o $(C_FASTPATH_OBJS) $(RUNTIME_OBJS) $(LDLIBS) -o $@
 
 # Translation and compilation of eC sources
 $(OBJ_DIR)/src/manifold_core.o: $(EC_SRCS)
