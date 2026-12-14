@@ -1,0 +1,25 @@
+name: Parallel Make build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  make-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify incremental behavior
+        run: |
+          make -j2 all CC=gcc
+          make -q bin/manifold bin/manifold_terminal bin/manifold_test bin/manifold_bench CC=gcc
+      - name: Run the compiled test suite
+        run: make test CC=gcc
