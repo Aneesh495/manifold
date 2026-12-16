@@ -17,6 +17,21 @@ void simulator_init(VehicleSimulator* sim);
 void simulator_step(VehicleSimulator* sim, uint32_t stepMs);
 void simulator_print_metrics(const VehicleSimulator* sim);
 
+static bool parse_step_count(const char* raw, uint32_t* count)
+{
+   uint32_t value = 0;
+   if(!*raw) return false;
+   for(const char* digit = raw; *digit; digit++)
+   {
+      if(*digit < '0' || *digit > '9') return false;
+      uint32_t next = (uint32_t)(*digit - '0');
+      if(value > (UINT32_MAX - next) / 10U) return false;
+      value = value * 10U + next;
+   }
+   *count = value;
+   return true;
+}
+
 int main(int argc, char** argv)
 {
    uint32_t totalSteps = 50;
@@ -24,9 +39,13 @@ int main(int argc, char** argv)
 
    for(int i = 1; i < argc; i++)
    {
-      if(strcmp(argv[i], "-n") == 0 && (i + 1) < argc)
+      if(strcmp(argv[i], "-n") == 0)
       {
-         totalSteps = (uint32_t)strtoul(argv[++i], NULL, 10);
+         if((i + 1) >= argc || !parse_step_count(argv[++i], &totalSteps))
+         {
+            fputs("Invalid step count: -n requires a decimal integer from 0 to 4294967295.\n", stderr);
+            return 2;
+         }
       }
       else if(strcmp(argv[i], "--help") == 0)
       {
@@ -45,8 +64,9 @@ int main(int argc, char** argv)
    static VehicleSimulator sim;
    simulator_init(&sim);
 
-   for(uint32_t s = 1; s <= totalSteps; s++)
+   for(uint32_t index = 0; index < totalSteps; index++)
    {
+      uint32_t s = index + 1;
       simulator_step(&sim, stepMs);
 
       if(s % 10 == 0 || s == totalSteps)

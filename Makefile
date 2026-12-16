@@ -85,9 +85,10 @@ $(OBJ_DIR)/tests/bench_runner.o: tests/bench_runner.ec | $(OBJ_DIR)/tests
 	@$(ECTRANS) -i $< -o $(OBJ_DIR)/tests/bench_runner.c
 	$(CC) $(CFLAGS) $(INCLUDES) -c $(OBJ_DIR)/tests/bench_runner.c -o $@
 
-test: $(TARGET_TEST)
+test: $(TARGET_TEST) $(TARGET_APP)
 	@echo "Executing manifold verification suite..."
 	@$(TARGET_TEST)
+	@$(PYTHON) tests/test_cli_steps.py ./$(TARGET_APP)
 
 bench: $(TARGET_BENCH)
 	@echo "Executing manifold latency and throughput benchmarks..."
