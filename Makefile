@@ -89,6 +89,7 @@ test: $(TARGET_TEST) $(TARGET_APP)
 	@echo "Executing manifold verification suite..."
 	@$(TARGET_TEST)
 	@$(PYTHON) tests/test_cli_steps.py ./$(TARGET_APP)
+	@$(PYTHON) tests/test_pcap_export.py
 
 bench: $(TARGET_BENCH)
 	@echo "Executing manifold latency and throughput benchmarks..."
