@@ -49,16 +49,17 @@ def create_can_epb(interface_id, timestamp_us, can_id, data, is_fd=False, is_ext
     ts_high = (timestamp_us >> 32) & 0xFFFFFFFF
     ts_low  = timestamp_us & 0xFFFFFFFF
 
-    # SocketCAN CAN FD header
-    wire_can_id = can_id
-    if is_ext:
-        wire_can_id |= 0x80000000 # CAN_EFF_FLAG
-
-    packet_len = 16 if not is_fd else (8 + len(data))
-    flags = 0x01 if is_fd else 0x00 # CANFD_BRS flag if FD
-
-    can_pkt = struct.pack("<IBBB", wire_can_id, len(data), flags, 0)
-    can_pkt += data
+    # LINKTYPE_CAN_SOCKETCAN stores its eight-byte pseudo-header in
+    # network byte order. FDF distinguishes even short FD frames from CC.
+    # https://github.com/the-tcpdump-group/tcpdump-htdocs/blob/master/linktypes/LINKTYPE_CAN_SOCKETCAN.html
+    max_id = 0x1FFFFFFF if is_ext else 0x7FF
+    if not 0 <= can_id <= max_id:
+        raise ValueError("CAN identifier out of range")
+    if len(data) > (64 if is_fd else 8):
+        raise ValueError("CAN payload too long")
+    wire_can_id = can_id | (0x80000000 if is_ext else 0)
+    flags = 0x05 if is_fd else 0x00  # FDF and BRS for synthetic FD frames
+    can_pkt = struct.pack(">IBBBB", wire_can_id, len(data), flags, 0, 0) + data
     pad_len = (4 - (len(can_pkt) % 4)) % 4
     can_pkt_padded = can_pkt + (b'\x00' * pad_len)
 
