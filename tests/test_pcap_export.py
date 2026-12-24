@@ -29,6 +29,15 @@ class PcapExportTests(unittest.TestCase):
             with self.subTest(ident=ident, length=len(data)), self.assertRaises(ValueError):
                 create_can_epb(0,0,ident,data,fd,ext)
 
+    def test_unsigned_timestamp_does_not_silently_wrap(self):
+        for timestamp in (-1, 1 << 64, (1 << 64) + 7):
+            with self.subTest(timestamp=timestamp), self.assertRaisesRegex(ValueError, "timestamp"):
+                create_can_epb(0, timestamp, 0, b"")
+        for timestamp in (0, (1 << 64) - 1):
+            block = create_can_epb(0, timestamp, 0, b"")
+            high, low = struct.unpack_from("<II", block, 12)
+            self.assertEqual((high << 32) | low, timestamp)
+
     def test_export_contains_40_complete_fd_frames(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"trace.pcapng"
