@@ -46,6 +46,8 @@ def create_idb(link_type, name="can0"):
 
 def create_can_epb(interface_id, timestamp_us, can_id, data, is_fd=False, is_ext=False):
     """Builds an Enhanced Packet Block (EPB) for SocketCAN frame."""
+    if not 0 <= timestamp_us <= 0xFFFFFFFFFFFFFFFF:
+        raise ValueError("PCAP-NG timestamp out of range")
     ts_high = (timestamp_us >> 32) & 0xFFFFFFFF
     ts_low  = timestamp_us & 0xFFFFFFFF
 
